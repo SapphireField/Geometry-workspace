@@ -32,9 +32,25 @@
   .shape .id { font-size:11px; color:#475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .imgbox { width:120px; height:120px; display:grid; place-items:center; background:#ffffff; border-radius:10px; overflow:hidden; border:1px solid var(--border); }
   .imgbox img { width:100%; height:100%; object-fit:contain; image-rendering:auto; }
+  .shape-actions { width:100%; display:flex; flex-direction:column; gap:6px; margin-top:4px; }
+  .shape-actions select, .shape-actions button { width:100%; padding:8px 10px; border-radius:10px; }
+  .shape-actions .inline { display:flex; gap:6px; width:100%; }
+  .shape-actions .inline > * { flex:1; }
+  .touch-hint { margin-top:8px; font-size:13px; color:var(--muted); }
   /* Scrollable pool */
   .pool-wrap { height: 72vh; min-height:420px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .pool { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:12px; padding-right:4px; }
+  @media (max-width: 700px) {
+    .container { padding: 14px; }
+    h1 { font-size: 22px; }
+    .toolbar { gap:8px; }
+    .toolbar > * { width:100%; }
+    button, label, select { width:100%; }
+    .pool { grid-template-columns: 1fr; }
+    .bucket-grid { grid-template-columns: 1fr; }
+    .imgbox { width:100%; max-width:220px; height:140px; }
+    .pool-wrap { height:auto; min-height:0; max-height:none; }
+  }
 
   .qr-card { margin-top:16px; }
   .qr-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px; }
@@ -81,6 +97,7 @@
           <h2>Figurpool</h2>
           <div class="muted" id="poolCount"></div>
         </div>
+        <div class="touch-hint">På mobil kan du bruke valgmenyen og knappen «Flytt» under hver figur.</div>
         <div class="pool-wrap">
           <div id="pool" class="pool"></div>
         </div>
@@ -111,13 +128,37 @@ function render() {
   bucketOrder.forEach(name => { buckets.appendChild(bucket(name, SHAPES.filter(s => assignments[s.id] === name))); });
 }
 
-function shapeCard(shape) {
+function bucketOptions(selected = "") {
+  return ["", ...bucketOrder].map(name => {
+    const label = name || "Velg kategori";
+    const attrs = name === selected ? { value:name, selected:"selected" } : { value:name };
+    return el("option", attrs, label);
+  });
+}
+
+function moveShape(shapeId, bucketName) {
+  if (!bucketName) return;
+  assignments[shapeId] = bucketName;
+  render();
+}
+
+function shapeCard(shape, placedBucket = "") {
   const card = el("div", { class:"shape", draggable:true, title: shape.name });
   const box = el("div", { class:"imgbox" });
   const img = el("img", { src: shape.img, alt: shape.name });
   box.appendChild(img);
   const id = el("div", { class:"id" }, showIds ? shape.id : "");
-  card.append(box, id);
+  const actions = el("div", { class:"shape-actions" });
+  const select = el("select", { "aria-label":"Velg kategori for figur" }, ...bucketOptions(placedBucket));
+  const moveBtn = el("button", { type:"button" }, placedBucket ? "Flytt" : "Legg i kategori");
+  moveBtn.addEventListener("click", ()=> moveShape(shape.id, select.value));
+  actions.append(select, moveBtn);
+  if (placedBucket) {
+    const backBtn = el("button", { type:"button" }, "Tilbake til pool");
+    backBtn.addEventListener("click", ()=>{ delete assignments[shape.id]; render(); });
+    actions.appendChild(backBtn);
+  }
+  card.append(box, id, actions);
   card.addEventListener("dragstart", (e)=>{ e.dataTransfer.setData("text/plain", shape.id); });
   return card;
 }
@@ -138,12 +179,8 @@ function bucket(name, shapes) {
   const grid = el("div", { class:"bucket-grid" });
   if (shapes.length === 0) grid.appendChild(el("div", { class:"empty" }, "Dra figurer hit"));
   shapes.forEach(s => {
-    const sc = shapeCard(s);
-    const remove = el("button", { title:"Flytt tilbake", style:"position:absolute;right:6px;top:6px;border:1px solid var(--border);border-radius:999px;width:22px;height:22px;background:#fff;cursor:pointer;" }, "×");
-    const wrap = el("div", { style:"position:relative;" });
-    remove.addEventListener("click", ()=>{ delete assignments[s.id]; render(); });
-    wrap.append(sc, remove);
-    grid.appendChild(wrap);
+    const sc = shapeCard(s, name);
+    grid.appendChild(sc);
   });
   area.appendChild(grid);
   card.append(header, area);
@@ -185,7 +222,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("dataset").addEventListener("change", (e)=>{ current = e.target.value; assignments = {}; render(); });
   document.getElementById("addBucket").addEventListener("click", addBucket);
   document.getElementById("resetAll").addEventListener("click", ()=>{ assignments = {}; bucketOrder = ["Gruppe A","Gruppe B"]; render(); });
-  document.getElementById("showIds").addEventListener("change", (e)=>{ document.querySelectorAll('.id').forEach(n => n.style.display = e.target.checked ? '' : 'none'); });
+  document.getElementById("showIds").addEventListener("change", (e)=>{ showIds = e.target.checked; render(); });
   document.getElementById("qrText").value = getDefaultQrText();
   document.getElementById("makeQr").addEventListener("click", generateQRCode);
   document.getElementById("qrText").addEventListener("keydown", (e)=>{ if (e.key === "Enter") generateQRCode(); });
